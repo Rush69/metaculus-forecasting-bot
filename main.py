@@ -622,6 +622,18 @@ class FallTemplateBot2026(ForecastBot):
             reasoning=full_reasoning, prediction_value=full_prediction
         )
 
+    async def _make_prediction(self, question, research):
+        # Coarena free tier allows only 2 concurrent in-flight requests
+        # ("Too many requests in flight ... Limit: 2 at a time"). The SDK
+        # runs questions concurrently and _max_concurrent_questions only
+        # guards run_research, so prediction calls overlapped and died with
+        # litellm.RateLimitError (tournament run 2026-12-11 02:32 WIB).
+        # Serializing every prediction through the same semaphore keeps at
+        # most 1 LLM call in flight at any time. Slower, but it cannot
+        # trip the concurrency limit.
+        async with self._concurrency_limiter:
+            return await super()._make_prediction(question, research)
+
     async def _get_question_prediction_info(
         self, question: MetaculusQuestion, research: str, question_type: str
     ) -> tuple[ReasonedPrediction[PredictionTypes | PredictionAffirmed], str]:
